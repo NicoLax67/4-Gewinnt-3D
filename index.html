@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4 Gewinnt 3D</title>
+  <style>
+    :root {
+      --bg-1: #0d1324;
+      --bg-2: #17233f;
+      --panel: rgba(15, 23, 42, 0.85);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --p1: #ff4757;
+      --p2: #ffd32a;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, var(--bg-2) 0%, var(--bg-1) 68%, #070b16 100%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #game-canvas:active { cursor: grabbing; }
+    #game-canvas.hover-peg { cursor: pointer; }
+
+    .hud-top {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .card {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand { display: flex; align-items: center; gap: 9px; padding: 7px 12px; }
+
+    .badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--p1), #ff7f50);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      box-shadow: 0 3px 10px rgba(255, 71, 87, 0.45);
+    }
+
+    .brand h1 { font-size: 0.95rem; line-height: 1.1; }
+    .brand small { font-size: 0.7rem; color: var(--muted); display: block; }
+
+    .turn-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .turn-pill.p1-active {
+      border-color: rgba(255, 71, 87, 0.6);
+      box-shadow: 0 0 18px rgba(255, 71, 87, 0.25);
+    }
+
+    .turn-pill.p2-active {
+      border-color: rgba(255, 211, 42, 0.6);
+      box-shadow: 0 0 18px rgba(255, 211, 42, 0.25);
+    }
+
+    .dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+
+    .dot.p1 {
+      background: radial-gradient(circle at 30% 30%, #ff9aa3, var(--p1));
+      box-shadow: 0 0 8px rgba(255, 71, 87, 0.7);
+    }
+
+    .dot.p2 {
+      background: radial-gradient(circle at 30% 30%, #fff2a8, var(--p2));
+      box-shadow: 0 0 8px rgba(255, 211, 42, 0.7);
+    }
+
+    .scoreboard { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-weight: 700; }
+    .score-side { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); }
+    .score-num { font-size: 1.1rem; font-weight: 800; }
+    .score-num.p1 { color: var(--p1); }
+    .score-num.p2 { color: var(--p2); }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .toolbar {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      max-width: 840px;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 9px;
+      border-radius: 7px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .seg button:hover { color: var(--text); }
+
+    .seg button.active {
+      background: rgba(56, 189, 248, 0.24);
+      color: #e0f2fe;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.5);
+    }
+
+    .btn {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn:hover { background: rgba(255, 255, 255, 0.15); }
+
+    .btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #e0f2fe;
+    }
+
+    .btn-primary {
+      border: none;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-primary:hover { filter: brightness(1.1); }
+
+    .win-overlay {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(6, 9, 19, 0.55);
+      backdrop-filter: blur(4px);
+      z-index: 30;
+    }
+
+    .win-card {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 20px;
+      padding: 24px 28px;
+      text-align: center;
+      max-width: 340px;
+      width: 90%;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .win-emoji { font-size: 2.8rem; margin-bottom: 6px; }
+    .win-card h2 { font-size: 1.4rem; margin-bottom: 6px; }
+    .win-card p { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .win-actions { display: flex; gap: 8px; justify-content: center; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <header class="hud-top">
+    <div class="card brand">
+      <div class="badge">3D</div>
+      <div>
+        <h1>4 Gewinnt 3D</h1>
+        <small>4×4×4 • 76 Gewinnlinien</small>
+      </div>
+    </div>
+
+    <div class="card turn-pill p1-active" id="turn-pill">
+      <span class="dot p1" id="turn-dot"></span>
+      <span id="turn-text">Rot ist dran</span>
+    </div>
+
+    <div class="card scoreboard">
+      <div class="score-side">
+        <span>Rot</span>
+        <span class="score-num p1" id="score-p1">0</span>
+      </div>
+      <span style="color: var(--muted)">:</span>
+      <div class="score-side">
+        <span id="p2-label">Gelb</span>
+        <span class="score-num p2" id="score-p2">0</span>
+      </div>
+    </div>
+  </header>
+
+  <footer class="hud-bottom">
+    <div class="card toolbar">
+      <div class="seg" id="mode-seg">
+        <button class="active" data-mode="pvp">2 Spieler</button>
+        <button data-mode="ai">Gegen KI</button>
+      </div>
+
+      <div class="seg hidden" id="diff-seg">
+        <button data-diff="easy">Leicht</button>
+        <button class="active" data-diff="medium">Mittel</button>
+        <button data-diff="hard">Schwer</button>
+      </div>
+
+      <div class="seg" id="view-seg" title="Kamera-Ansicht wählen">
+        <button class="active" data-view="iso">Schräg</button>
+        <button data-view="side">Seite</button>
+        <button data-view="top">Oben</button>
+      </div>
+
+      <button class="btn" id="btn-explode" title="Ebenen auseinanderziehen">↕️ Spreizen</button>
+      <button class="btn" id="btn-undo" title="Letzten Zug rückgängig">↩️ Zurück</button>
+      <button class="btn" id="btn-sound" title="Sound an/aus">🔊</button>
+      <button class="btn-primary" id="btn-new">🔄 Neu</button>
+    </div>
+  </footer>
+
+  <div class="win-overlay hidden" id="win-overlay">
+    <div class="win-card">
+      <div class="win-emoji" id="win-emoji">🏆</div>
+      <h2 id="win-title">Rot gewinnt!</h2>
+      <p id="win-detail">4 in einer Reihe durch eine 3D-Raumdiagonale!</p>
+      <div class="win-actions">
+        <button class="btn-primary" id="btn-play-again">Nochmal spielen</button>
+        <button class="btn" id="btn-inspect">Brett ansehen</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const SIZE = 4, EMPTY = 0, P1 = 1, P2 = 2;
+      const SPACING = 1.6, BASE_TOP_Y = 0.0, BASE_THICK = 0.55;
+      const LAYER_GAP_NORMAL = 0.96, LAYER_GAP_EXPLODED = 1.72, PIECE_R = 0.44;
+      const COL_LABELS = ["A", "B", "C", "D"], ROW_LABELS = ["1", "2", "3", "4"];
+
+      let board = createEmptyBoard(), currentPlayer = P1, gameOver = false, winInfo = null;
+      let mode = "pvp", difficulty = "medium", aiThinking = false;
+      let exploded = false, currentGap = LAYER_GAP_NORMAL, soundEnabled = true;
+      let moveHistory = [], scores = { [P1]: 0, [P2]: 0 };
+
+      const fallingMap = new Map();
+      const WIN_LINES = generateAllWinLines();
+
+      const canvas = document.getElementById("game-canvas");
+      const ctx = canvas.getContext("2d");
+      let viewW = window.innerWidth, viewH = window.innerHeight;
+
+      const cam = { yaw: -0.58, pitch: 0.52, distance: 28, targetYaw: -0.58, targetPitch: 0.52, targetDistance: 28 };
+      let isDragging = false, dragMoved = false, lastPointer = { x: 0, y: 0 }, hoveredPeg = null;
+
+      const turnPill = document.getElementById("turn-pill");
+      const turnDot = document.getElementById("turn-dot");
+      const turnText = document.getElementById("turn-text");
+      const scoreP1El = document.getElementById("score-p1");
+      const scoreP2El = document.getElementById("score-p2");
+      const p2LabelEl = document.getElementById("p2-label");
+      const diffSeg = document.getElementById("diff-seg");
+      const winOverlay = document.getElementById("win-overlay");
+      const winEmoji = document.getElementById("win-emoji");
+      const winTitle = document.getElementById("win-title");
+      const winDetail = document.getElementById("win-detail");
+      const btnExplode = document.getElementById("btn-explode");
+      const btnSound = document.getElementById("btn-sound");
+      let audioCtx = null;
+
+      function generateAllWinLines() {
+        const lines = [], seen = new Set(), dirs = [];
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dz = -1; dz <= 1; dz++) {
+              if (dx === 0 && dy === 0 && dz === 0) continue;
+              if (dx > 0 || (dx === 0 && dy > 0) || (dx === 0 && dy === 0 && dz > 0)) dirs.push([dx, dy, dz]);
+            }
+        for (let x = 0; x < SIZE; x++)
+          for (let y = 0; y < SIZE; y++)
+            for (let z = 0; z < SIZE; z++)
+              for (const [dx, dy, dz] of dirs) {
+                const ex = x + dx * (SIZE - 1), ey = y + dy * (SIZE - 1), ez = z + dz * (SIZE - 1);
+                if (ex >= 0 && ex < SIZE && ey >= 0 && ey < SIZE && ez >= 0 && ez < SIZE) {
+                  const cells = [];
+                  for (let s = 0; s < SIZE; s++) cells.push([x + dx * s, y + dy * s, z + dz * s]);
+                  const key = cells.map((c) => c.join(",")).join("|");
+                  if (!seen.has(key)) { seen.add(key); lines.push({ cells, type: classifyLine(dx, dy, dz) }); }
+                }
+              }
+        return lines;
+      }
+
+      function classifyLine(dx, dy, dz) {
+        const nz = (dx !== 0 ? 1 : 0) + (dy !== 0 ? 1 : 0) + (dz !== 0 ? 1 : 0);
+        if (nz === 3) return "eine 3D-Raumdiagonale quer durch den Würfel";
+        if (nz === 2) return dy === 0 ? "eine horizontale Flächendiagonale" : "eine schräge 3D-Diagonale";
+        return dy !== 0 ? "eine senkrechte Säule" : "eine waagerechte Reihe";
+      }
+
+      function createEmptyBoard() {
+        return Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY)));
+      }
+
+      function getLowestEmptyY(b, x, z) {
+        for (let y = 0; y < SIZE; y++) if (b[x][y][z] === EMPTY) return y;
+        return -1;
+      }
+
+      function checkWinner(b) {
+        for (const line of WIN_LINES) {
+          const [x0, y0, z0] = line.cells[0], first = b[x0][y0][z0];
+          if (first === EMPTY) continue;
+          let ok = true;
+          for (let i = 1; i < SIZE; i++) {
+            const [x, y, z] = line.cells[i];
+            if (b[x][y][z] !== first) { ok = false; break; }
+          }
+          if (ok) return { winner: first, line };
+        }
+        return null;
+      }
+
+      function isBoardFull(b) {
+        for (let x = 0; x < SIZE; x++)
+          for (let z = 0; z < SIZE; z++)
+            if (b[x][SIZE - 1][z] === EMPTY) return false;
+        return true;
+      }
+
+      function getValidColumns(b) {
+        const cols = [];
+        for (let x = 0; x < SIZE; x++)
+          for (let z = 0; z < SIZE; z++) {
+            const y = getLowestEmptyY(b, x, z);
+            if (y !== -1) cols.push({ x, y, z });
+          }
+        return cols;
+      }
+
+      function evaluateBoard(b, aiPlayer) {
+        const human = aiPlayer === P1 ? P2 : P1;
+        let score = 0;
+        for (const line of WIN_LINES) {
+          let aiC = 0, huC = 0;
+          for (const [x, y, z] of line.cells) {
+            if (b[x][y][z] === aiPlayer) aiC++;
+            else if (b[x][y][z] === human) huC++;
+          }
+          if (aiC > 0 && huC > 0) continue;
+          if (aiC === 4) score += 100000;
+          else if (aiC === 3) score += 180;
+          else if (aiC === 2) score += 20;
+          else if (aiC === 1) score += 3;
+          if (huC === 4) score -= 100000;
+          else if (huC === 3) score -= 220;
+          else if (huC === 2) score -= 22;
+          else if (huC === 1) score -= 3;
+        }
+        for (let x = 0; x < SIZE; x++)
+          for (let y = 0; y < SIZE; y++)
+            for (let z = 0; z < SIZE; z++) {
+              const v = b[x][y][z];
+              if (v === EMPTY) continue;
+              const center = (x === 1 || x === 2) && (y === 1 || y === 2) && (z === 1 || z === 2);
+              const corner = (x === 0 || x === 3) && (y === 0 || y === 3) && (z === 0 || z === 3);
+              const bonus = center ? 10 : corner ? 7 : 0;
+              score += v === aiPlayer ? bonus : -bonus;
+            }
+        return score;
+      }
+
+      function chooseAIMove() {
+        const valid = getValidColumns(board);
+        if (!valid.length) return null;
+        for (const m of valid) {
+          board[m.x][m.y][m.z] = P2;
+          const w = checkWinner(board);
+          board[m.x][m.y][m.z] = EMPTY;
+          if (w && w.winner === P2) return m;
+        }
+        if (difficulty === "easy" && Math.random() < 0.55) return valid[Math.floor(Math.random() * valid.length)];
+        for (const m of valid) {
+          board[m.x][m.y][m.z] = P1;
+          const w = checkWinner(board);
+          board[m.x][m.y][m.z] = EMPTY;
+          if (w && w.winner === P1) return m;
+        }
+        if (difficulty === "easy") return valid[Math.floor(Math.random() * valid.length)];
+
+        let bestScore = -Infinity, bestMoves = [];
+        for (const m of valid) {
+          board[m.x][m.y][m.z] = P2;
+          let sc = evaluateBoard(board, P2);
+          if (m.y + 1 < SIZE) {
+            board[m.x][m.y + 1][m.z] = P1;
+            const gift = checkWinner(board);
+            board[m.x][m.y + 1][m.z] = EMPTY;
+            if (gift && gift.winner === P1) sc -= 50000;
+          }
+          if (difficulty === "hard") {
+            const replies = getValidColumns(board);
+            let worst = Infinity;
+            for (const r of replies) {
+              board[r.x][r.y][r.z] = P1;
+              const rScore = evaluateBoard(board, P2);
+              board[r.x][r.y][r.z] = EMPTY;
+              if (rScore < worst) worst = rScore;
+            }
+            if (replies.length) sc = worst;
+          }
+          board[m.x][m.y][m.z] = EMPTY;
+          if (sc > bestScore) { bestScore = sc; bestMoves = [m]; }
+          else if (sc === bestScore) bestMoves.push(m);
+        }
+        return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+      }
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+
+      function playDropSound(layerY) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime, osc = ac.createOscillator(), gain = ac.createGain();
+        osc.type = "triangle";
+        const base = 220 + layerY * 55;
+        osc.frequency.setValueAtTime(base * 1.35, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.65, now + 0.11);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(now); osc.stop(now + 0.14);
+      }
+
+      function playWinSound() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const now = ac.currentTime + i * 0.1, osc = ac.createOscillator(), gain = ac.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain); gain.connect(ac.destination);
+          osc.start(now); osc.stop(now + 0.38);
+        });
+      }
+
+      function gridWorld(x, y, z, gap = currentGap) {
+        const off = ((SIZE - 1) * SPACING) / 2;
+        return { x: x * SPACING - off, y: BASE_TOP_Y + PIECE_R * 0.92 + y * gap, z: z * SPACING - off };
+      }
+
+      function getCenterY() { return BASE_TOP_Y + (SIZE * currentGap) * 0.44; }
+
+      function projectPoint(wx, wy, wz) {
+        const x0 = wx, y0 = wy - getCenterY(), z0 = wz;
+        const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
+        const rx = x0 * cosY + z0 * sinY;
+        const rz1 = -x0 * sinY + z0 * cosY;
+        const cosP = Math.cos(cam.pitch), sinP = Math.sin(cam.pitch);
+        const ry = y0 * cosP - rz1 * sinP;
+        const rz = y0 * sinP + rz1 * cosP;
+        const depth = cam.distance - rz;
+        const fov = Math.min(viewW, viewH) * 2.25;
+        const scale = fov / Math.max(depth, 1.0);
+        return { sx: viewW / 2 + rx * scale, sy: viewH / 2 - ry * scale, scale, depth };
+      }
+
+      function drawPolygon(points3D, fillStyle, strokeStyle, lineWidth = 1) {
+        const pts = points3D.map((p) => projectPoint(p.x, p.y, p.z));
+        ctx.beginPath();
+        ctx.moveTo(pts[0].sx, pts[0].sy);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
+        ctx.closePath();
+        if (fillStyle) { ctx.fillStyle = fillStyle; ctx.fill(); }
+        if (strokeStyle) { ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.stroke(); }
+      }
+
+      function drawBasePlate() {
+        const gridHalf = (SIZE * SPACING) / 2, rimPad = 0.55, half = gridHalf + rimPad;
+        const yTop = BASE_TOP_Y, yBot = BASE_TOP_Y - BASE_THICK;
+        const t = [
+          { x: -half, y: yTop, z: -half }, { x: half, y: yTop, z: -half },
+          { x: half, y: yTop, z: half }, { x: -half, y: yTop, z: half }
+        ];
+        const b = [
+          { x: -half, y: yBot, z: -half }, { x: half, y: yBot, z: -half },
+          { x: half, y: yBot, z: half }, { x: -half, y: yBot, z: half }
+        ];
+        const sideFaces = [
+          { pts: [t[0], t[1], b[1], b[0]], color: "#1d2b45" },
+          { pts: [t[1], t[2], b[2], b[1]], color: "#243554" },
+          { pts: [t[2], t[3], b[3], b[2]], color: "#18243a" },
+          { pts: [t[3], t[0], b[0], b[3]], color: "#20304d" }
+        ];
+        for (const f of sideFaces) f.depth = f.pts.reduce((s, p) => s + projectPoint(p.x, p.y, p.z).depth, 0) / 4;
+        sideFaces.sort((a, c) => c.depth - a.depth);
+        for (const f of sideFaces) drawPolygon(f.pts, f.color, "rgba(148, 163, 184, 0.25)", 1.2);
+        drawPolygon(t, "#273752", "rgba(148, 163, 184, 0.45)", 1.6);
+
+        const tileInset = 0.08;
+        for (let x = 0; x < SIZE; x++) {
+          for (let z = 0; z < SIZE; z++) {
+            const cx = (x - (SIZE - 1) / 2) * SPACING, cz = (z - (SIZE - 1) / 2) * SPACING;
+            const hs = SPACING / 2 - tileInset;
+            const isHovered = !gameOver && !aiThinking && hoveredPeg && hoveredPeg.x === x && hoveredPeg.z === z;
+            const tilePts = [
+              { x: cx - hs, y: yTop + 0.005, z: cz - hs }, { x: cx + hs, y: yTop + 0.005, z: cz - hs },
+              { x: cx + hs, y: yTop + 0.005, z: cz + hs }, { x: cx - hs, y: yTop + 0.005, z: cz + hs }
+            ];
+            let fill = (x + z) % 2 === 0 ? "#1e2c44" : "#182438";
+            let stroke = "rgba(148, 163, 184, 0.22)";
+            if (isHovered) {
+              fill = currentPlayer === P1 ? "rgba(255, 71, 87, 0.28)" : "rgba(255, 211, 42, 0.25)";
+              stroke = currentPlayer === P1 ? "rgba(255, 71, 87, 0.85)" : "rgba(255, 211, 42, 0.85)";
+            }
+            drawPolygon(tilePts, fill, stroke, isHovered ? 2 : 1);
+
+            const centerPr = projectPoint(cx, yTop + 0.01, cz);
+            const outerR = 0.44 * centerPr.scale, innerR = 0.14 * centerPr.scale;
+            const squash = Math.max(0.18, Math.sin(cam.pitch));
+            ctx.beginPath();
+            ctx.ellipse(centerPr.sx, centerPr.sy, outerR, outerR * squash, 0, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(9, 14, 26, 0.55)"; ctx.fill();
+            ctx.strokeStyle = isHovered ? (currentPlayer === P1 ? "rgba(255,71,87,0.9)" : "rgba(255,211,42,0.9)") : "rgba(148, 163, 184, 0.25)";
+            ctx.lineWidth = isHovered ? 1.8 : 1; ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(centerPr.sx, centerPr.sy, innerR, innerR * squash, 0, 0, Math.PI * 2);
+            ctx.fillStyle = "#090e1a"; ctx.fill();
+          }
+        }
+
+        ctx.save();
+        ctx.font = "700 11px Segoe UI, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+        for (let i = 0; i < SIZE; i++) {
+          const pos = (i - (SIZE - 1) / 2) * SPACING;
+          const pA = projectPoint(pos, yTop + 0.01, gridHalf + rimPad * 0.52);
+          ctx.fillText(COL_LABELS[i], pA.sx, pA.sy);
+          const p1 = projectPoint(-gridHalf - rimPad * 0.52, yTop + 0.01, pos);
+          ctx.fillText(ROW_LABELS[i], p1.sx, p1.sy);
+        }
+        ctx.restore();
+      }
+
+      function drawPiece3D(sx, sy, radius, player, options = {}) {
+        const { ghost = false, winning = false, pulse = 1 } = options;
+        const r = Math.max(3, radius * pulse);
+        ctx.save();
+        if (ghost) ctx.globalAlpha = 0.45;
+        if (winning) { ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 22; }
+
+        const grad = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.32, r * 0.08, sx, sy, r);
+        if (player === P1) {
+          grad.addColorStop(0, "#ffb3ba"); grad.addColorStop(0.28, "#ff4757");
+          grad.addColorStop(0.76, "#c81d32"); grad.addColorStop(1, "#660a18");
+        } else {
+          grad.addColorStop(0, "#fff7c2"); grad.addColorStop(0.28, "#ffd32a");
+          grad.addColorStop(0.76, "#d49a00"); grad.addColorStop(1, "#664700");
+        }
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = grad; ctx.fill();
+        ctx.strokeStyle = winning ? "rgba(224, 242, 254, 0.95)" : "rgba(255, 255, 255, 0.24)";
+        ctx.lineWidth = winning ? 2.4 : 1.1; ctx.stroke();
+
+        if (!ghost) {
+          const holeR = r * 0.22, holeOffsetY = -r * 0.38 * Math.cos(cam.pitch);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + holeOffsetY, holeR, holeR * Math.max(0.28, Math.sin(cam.pitch)), 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.42)"; ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawPegSegment(x, z, y1, y2, isHovered, isTopSegment) {
+        const off = ((SIZE - 1) * SPACING) / 2;
+        const wx = x * SPACING - off, wz = z * SPACING - off;
+        const p1 = projectPoint(wx, y1, wz), p2 = projectPoint(wx, y2, wz);
+        const width = Math.max(3, 0.16 * ((p1.scale + p2.scale) / 2));
+        ctx.save();
+        ctx.lineCap = isTopSegment ? "round" : "butt";
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy);
+        ctx.strokeStyle = isHovered ? (currentPlayer === P1 ? "#ff6b7a" : "#ffe066") : "#cbd5e1";
+        ctx.lineWidth = width; ctx.stroke();
+
+        ctx.beginPath(); ctx.moveTo(p1.sx + width * 0.24, p1.sy); ctx.lineTo(p2.sx + width * 0.24, p2.sy);
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.35)"; ctx.lineWidth = Math.max(1, width * 0.26); ctx.stroke();
+
+        ctx.beginPath(); ctx.moveTo(p1.sx - width * 0.22, p1.sy); ctx.lineTo(p2.sx - width * 0.22, p2.sy);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)"; ctx.lineWidth = Math.max(1, width * 0.22); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawWinBeam() {
+        if (!winInfo) return;
+        const cells = winInfo.line.cells;
+        const a = gridWorld(...cells[0]), b = gridWorld(...cells[SIZE - 1]);
+        const pa = projectPoint(a.x, a.y, a.z), pb = projectPoint(b.x, b.y, b.z);
+        ctx.save();
+        ctx.lineCap = "round"; ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.88)"; ctx.lineWidth = 8; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.restore();
+      }
+
+      function isWinningCell(x, y, z) {
+        return Boolean(winInfo && winInfo.line.cells.some(([cx, cy, cz]) => cx === x && cy === y && cz === z));
+      }
+
+      function renderScene(timeSec) {
+        ctx.clearRect(0, 0, viewW, viewH);
+        cam.yaw += (cam.targetYaw - cam.yaw) * 0.16;
+        cam.pitch += (cam.targetPitch - cam.pitch) * 0.16;
+        cam.distance += (cam.targetDistance - cam.distance) * 0.16;
+        currentGap += ((exploded ? LAYER_GAP_EXPLODED : LAYER_GAP_NORMAL) - currentGap) * 0.15;
+
+        drawBasePlate();
+        const drawList = [], pegTopY = BASE_TOP_Y + SIZE * currentGap + 0.35;
+
+        for (let x = 0; x < SIZE; x++) {
+          for (let z = 0; z < SIZE; z++) {
+            const isHov = !gameOver && !aiThinking && hoveredPeg && hoveredPeg.x === x && hoveredPeg.z === z;
+            const segCount = 8, off = ((SIZE - 1) * SPACING) / 2;
+            const wx = x * SPACING - off, wz = z * SPACING - off;
+            for (let s = 0; s < segCount; s++) {
+              const y1 = BASE_TOP_Y + (s / segCount) * (pegTopY - BASE_TOP_Y);
+              const y2 = BASE_TOP_Y + ((s + 1) / segCount) * (pegTopY - BASE_TOP_Y);
+              const mid = projectPoint(wx, (y1 + y2) / 2, wz);
+              drawList.push({ depth: mid.depth + 0.04, draw: () => drawPegSegment(x, z, y1, y2, isHov, s === segCount - 1) });
+            }
+          }
+        }
+
+        for (let x = 0; x < SIZE; x++)
+          for (let y = 0; y < SIZE; y++)
+            for (let z = 0; z < SIZE; z++) {
+              const player = board[x][y][z];
+              if (player === EMPTY) continue;
+              const world = gridWorld(x, y, z);
+              const fall = fallingMap.get(`${x},${y},${z}`);
+              const pr = projectPoint(world.x, fall ? fall.yPos : world.y, world.z);
+              const winning = isWinningCell(x, y, z);
+              const pulse = winning ? 1 + Math.sin(timeSec * 6) * 0.07 : 1;
+              drawList.push({ depth: pr.depth, draw: () => drawPiece3D(pr.sx, pr.sy, PIECE_R * pr.scale, player, { winning, pulse }) });
+            }
+
+        if (!gameOver && !aiThinking && hoveredPeg) {
+          const gy = getLowestEmptyY(board, hoveredPeg.x, hoveredPeg.z);
+          if (gy !== -1) {
+            const world = gridWorld(hoveredPeg.x, gy, hoveredPeg.z);
+            const pr = projectPoint(world.x, world.y, world.z);
+            const pulse = 0.96 + Math.sin(timeSec * 5) * 0.04;
+            drawList.push({ depth: pr.depth, draw: () => drawPiece3D(pr.sx, pr.sy, PIECE_R * pr.scale, currentPlayer, { ghost: true, pulse }) });
+          }
+        }
+
+        drawList.sort((a, b) => b.depth - a.depth);
+        for (const item of drawList) item.draw();
+        if (winInfo) drawWinBeam();
+      }
+
+      function distPointToSegment(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1, dy = y2 - y1, lenSq = dx * dx + dy * dy;
+        let t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq)) : 0;
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      }
+
+      function findPegAt(px, py) {
+        const off = ((SIZE - 1) * SPACING) / 2, pegTopY = BASE_TOP_Y + SIZE * currentGap + 0.35;
+        let best = null, bestScore = Infinity;
+        for (let x = 0; x < SIZE; x++)
+          for (let z = 0; z < SIZE; z++) {
+            const wx = x * SPACING - off, wz = z * SPACING - off;
+            const pBot = projectPoint(wx, BASE_TOP_Y, wz), pTop = projectPoint(wx, pegTopY, wz);
+            const hitRadius = Math.max(18, 0.52 * ((pBot.scale + pTop.scale) / 2));
+            const dist = distPointToSegment(px, py, pBot.sx, pBot.sy, pTop.sx, pTop.sy);
+            if (dist <= hitRadius) {
+              const score = dist + ((pBot.depth + pTop.depth) / 2 - cam.distance) * 2.2;
+              if (score < bestScore) { bestScore = score; best = { x, z }; }
+            }
+          }
+        return best;
+      }
+
+      function makeMove(x, z) {
+        if (gameOver || aiThinking) return false;
+        const y = getLowestEmptyY(board, x, z);
+        if (y === -1) return false;
+        const player = currentPlayer;
+        board[x][y][z] = player;
+        moveHistory.push({ x, y, z, player });
+        fallingMap.set(`${x},${y},${z}`, {
+          yPos: BASE_TOP_Y + SIZE * currentGap + 1.8,
+          targetY: gridWorld(x, y, z).y, vel: 0, bounced: false, soundPlayed: false, layerY: y
+        });
+
+        const w = checkWinner(board);
+        if (w) {
+          gameOver = true; winInfo = w; scores[player]++; updateScoreboard();
+          playWinSound(); showWinModal(player, w.line.type); updateTurnUI(); return true;
+        }
+        if (isBoardFull(board)) { gameOver = true; showDrawModal(); updateTurnUI(); return true; }
+
+        currentPlayer = currentPlayer === P1 ? P2 : P1;
+        updateTurnUI();
+        if (mode === "ai" && currentPlayer === P2 && !gameOver) {
+          aiThinking = true; updateTurnUI();
+          setTimeout(() => {
+            aiThinking = false;
+            if (!gameOver && mode === "ai" && currentPlayer === P2) {
+              const m = chooseAIMove();
+              if (m) makeMove(m.x, m.z);
+            }
+          }, 380);
+        }
+        return true;
+      }
+
+      function undoMove() {
+        if (aiThinking || moveHistory.length === 0) return;
+        const steps = mode === "ai" && currentPlayer === P1 && moveHistory.length >= 2 ? 2 : 1;
+        if (gameOver) { gameOver = false; winInfo = null; winOverlay.classList.add("hidden"); }
+        for (let i = 0; i < steps; i++) {
+          const last = moveHistory.pop();
+          if (!last) break;
+          board[last.x][last.y][last.z] = EMPTY;
+          fallingMap.delete(`${last.x},${last.y},${last.z}`);
+          currentPlayer = last.player;
+        }
+        updateTurnUI();
+      }
+
+      function resetRound() {
+        board = createEmptyBoard(); fallingMap.clear(); moveHistory = [];
+        currentPlayer = P1; gameOver = false; winInfo = null; aiThinking = false;
+        winOverlay.classList.add("hidden"); updateTurnUI();
+      }
+
+      function updateTurnUI() {
+        p2LabelEl.textContent = mode === "ai" ? "KI" : "Gelb";
+        turnPill.classList.remove("p1-active", "p2-active");
+        if (gameOver) { turnText.textContent = "Runde beendet"; return; }
+        if (aiThinking) { turnDot.className = "dot p2"; turnPill.classList.add("p2-active"); turnText.textContent = "KI überlegt..."; return; }
+        if (currentPlayer === P1) { turnDot.className = "dot p1"; turnPill.classList.add("p1-active"); turnText.textContent = "Rot ist dran"; }
+        else { turnDot.className = "dot p2"; turnPill.classList.add("p2-active"); turnText.textContent = mode === "ai" ? "KI ist dran" : "Gelb ist dran"; }
+      }
+
+      function updateScoreboard() { scoreP1El.textContent = scores[P1]; scoreP2El.textContent = scores[P2]; }
+
+      function showWinModal(player, lineType) {
+        winEmoji.textContent = player === P2 && mode === "ai" ? "🤖" : "🏆";
+        const name = player === P1 ? "Rot (Spieler 1)" : mode === "ai" ? "Die KI (Gelb)" : "Gelb (Spieler 2)";
+        winTitle.textContent = `${name} gewinnt!`;
+        winDetail.textContent = `4 in einer Reihe durch ${lineType}!`;
+        setTimeout(() => { if (gameOver) winOverlay.classList.remove("hidden"); }, 420);
+      }
+
+      function showDrawModal() {
+        winEmoji.textContent = "🤝"; winTitle.textContent = "Unentschieden!";
+        winDetail.textContent = "Alle 64 Plätze sind voll!"; winOverlay.classList.remove("hidden");
+      }
+
+      function resizeCanvas() {
+        viewW = window.innerWidth; viewH = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewW * dpr); canvas.height = Math.floor(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function setCameraPreset(preset) {
+        document.querySelectorAll("#view-seg button").forEach((b) => b.classList.toggle("active", b.dataset.view === preset));
+        if (preset === "iso") { cam.targetYaw = -0.58; cam.targetPitch = 0.52; cam.targetDistance = 28; }
+        else if (preset === "side") { cam.targetYaw = -0.22; cam.targetPitch = 0.16; cam.targetDistance = 27; }
+        else if (preset === "top") { cam.targetYaw = 0; cam.targetPitch = 1.25; cam.targetDistance = 29; }
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        isDragging = true; dragMoved = false; lastPointer = { x: e.clientX, y: e.clientY };
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (isDragging) {
+          const dx = e.clientX - lastPointer.x, dy = e.clientY - lastPointer.y;
+          if (Math.hypot(dx, dy) > 3) dragMoved = true;
+          cam.targetYaw += dx * 0.008;
+          cam.targetPitch = Math.max(0.12, Math.min(1.38, cam.targetPitch + dy * 0.007));
+          lastPointer = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        hoveredPeg = findPegAt(e.clientX, e.clientY);
+        canvas.classList.toggle("hover-peg", Boolean(hoveredPeg && !gameOver && !aiThinking && getLowestEmptyY(board, hoveredPeg.x, hoveredPeg.z) !== -1));
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        if (isDragging && !dragMoved) { const peg = findPegAt(e.clientX, e.clientY); if (peg) makeMove(peg.x, peg.z); }
+        isDragging = false;
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        cam.targetDistance = Math.max(18, Math.min(44, cam.targetDistance + e.deltaY * 0.015));
+      }, { passive: false });
+
+      document.querySelectorAll("#mode-seg button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#mode-seg button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active"); mode = btn.dataset.mode;
+          diffSeg.classList.toggle("hidden", mode !== "ai");
+          scores = { [P1]: 0, [P2]: 0 }; updateScoreboard(); resetRound();
+        });
+      });
+
+      document.querySelectorAll("#diff-seg button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#diff-seg button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active"); difficulty = btn.dataset.diff;
+        });
+      });
+
+      document.querySelectorAll("#view-seg button").forEach((btn) => {
+        btn.addEventListener("click", () => setCameraPreset(btn.dataset.view));
+      });
+
+      btnExplode.addEventListener("click", () => {
+        exploded = !exploded;
+        btnExplode.classList.toggle("active", exploded);
+        btnExplode.textContent = exploded ? "↕️ Normal" : "↕️ Spreizen";
+      });
+
+      document.getElementById("btn-undo").addEventListener("click", undoMove);
+      btnSound.addEventListener("click", () => { soundEnabled = !soundEnabled; btnSound.textContent = soundEnabled ? "🔊" : "🔇"; });
+      document.getElementById("btn-new").addEventListener("click", resetRound);
+      document.getElementById("btn-play-again").addEventListener("click", resetRound);
+      document.getElementById("btn-inspect").addEventListener("click", () => winOverlay.classList.add("hidden"));
+      window.addEventListener("resize", resizeCanvas);
+
+      let lastTime = performance.now();
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        for (const [key, anim] of fallingMap.entries()) {
+          const [x, y, z] = key.split(",").map(Number);
+          anim.targetY = gridWorld(x, y, z).y;
+          anim.vel += 28 * dt; anim.yPos -= anim.vel * dt;
+          if (anim.yPos <= anim.targetY) {
+            anim.yPos = anim.targetY;
+            if (!anim.soundPlayed) { playDropSound(anim.layerY); anim.soundPlayed = true; }
+            if (!anim.bounced && anim.vel > 3.2) { anim.vel = -anim.vel * 0.22; anim.bounced = true; }
+            else fallingMap.delete(key);
+          }
+        }
+        renderScene(now / 1000);
+        requestAnimationFrame(tick);
+      }
+
+      resizeCanvas(); updateTurnUI(); updateScoreboard(); requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
